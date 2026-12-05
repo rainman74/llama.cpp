@@ -1,32 +1,29 @@
-@echo off & setlocal enabledelayedexpansion
+@echo off
+setlocal DisableDelayedExpansion
 
 :INIT
-set "BASE=%~dp0"
+cd /d "%~dp0"
+if not exist "output" md "output"
+
+set "OUTPUT=%~1"
+if "%OUTPUT%"=="" set "OUTPUT=output\%~n0.txt"
 
 :MAIN
-echo ============================================================
-echo  llama.cpp  ^|  help dump
-echo ============================================================
+echo %~nx0 -^> "%OUTPUT%"
 echo.
-if not exist "%BASE%llama-server.exe" goto :NO_BIN
-"%BASE%llama-server.exe" --help >"%BASE%llama-server.txt"
-"%BASE%llama-cli.exe" --help >"%BASE%llama-cli.txt"
-echo  written: %BASE%llama-server.txt
-echo  written: %BASE%llama-cli.txt
-goto :END
 
-:NO_BIN
-echo ERROR: llama-server.exe not found: %BASE%llama-server.exe
-goto :FAIL
+(
+  echo === llama-server.exe --help ===
+  llama-server.exe --help
+  echo.
+  echo === llama-cli.exe --help ===
+  llama-cli.exe --help
+) > "%OUTPUT%" 2>&1
 
-:FAIL
+echo   written: %OUTPUT%
+
 echo.
-echo  Press any key to close ...
-pause >nul
-exit /b 1
+echo Done (exit code %errorlevel%): "%OUTPUT%"
 
 :END
-echo.
-if "%~1"=="" (echo  Press any key to close ...& pause >nul)
 endlocal
-exit /b 0

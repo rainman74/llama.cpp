@@ -1,97 +1,60 @@
-@echo off & setlocal enabledelayedexpansion
+@echo off
+setlocal DisableDelayedExpansion
 
 :INIT
-set "BASE=%~dp0"
-set "LLAMA_BIN=%BASE%llama-cli.exe"
+cd /d "%~dp0"
+if not exist "output" md "output"
 
-set "MODELNAME=Gemma 4 12B"
-set "MODEL=%BASE%models\gemma-4-12b-it-uncensored-Q4_K_S.gguf"
-set "MMPROJ=%BASE%models\mmproj-gemma-4-12B-it-bf16.gguf"
-set "DRAFT=%BASE%models\mtp-gemma-4-12b-it-uncensored.gguf"
-set "CTX=32768"
-set "KVTYPE=q8_0"
-set "LOADMODE=none"
-set "THINK_BUDGET=256"
-set "SPEC_TYPE=draft-mtp"
-set "VERBOSITY=3"
-set "TEMP=1.0"
-set "TOP_P=0.95"
-set "TOP_K=64"
-set "MIN_P=0"
-set "BATCH=4096"
-set "UBATCH=512"
-set "KVFLAG=--kv-offload"
-set "REASONING=auto"
-set "BUDGET_TEXT=%THINK_BUDGET% Token"
-if /i "%REASONING%"=="off" set "BUDGET_TEXT=0 Token (reasoning off)"
+set "KV=%~1"
+if "%KV%"=="" (
+    set "KV=q8_0"
+)
+
+set "CTX=%~2"
+if "%CTX%"=="" (
+    set "CTX=32768"
+)
+
 set "SYSPROMPT=Antworte immer auf Deutsch."
 
-if defined DRAFT set DRAFT_ARGS=--model-draft "%DRAFT%" --spec-type %SPEC_TYPE% --spec-draft-n-max 3 --n-gpu-layers-draft 99
-if not defined DRAFT set DRAFT_ARGS=--spec-type %SPEC_TYPE%
-
-if not exist "%LLAMA_BIN%" goto :NO_BIN
-if not exist "%MODEL%"     goto :NO_MODEL
-if not exist "%MMPROJ%"    goto :NO_MMPROJ
-if defined DRAFT if not exist "%DRAFT%" goto :NO_DRAFT
+set "OUTPUT=%~3"
+if "%OUTPUT%"=="" set "OUTPUT=output\%~n0.log"
 
 :MAIN
-echo ============================================================
-echo  %MODELNAME%  ^|  ctx %CTX%  ^|  KV %KVTYPE%  ^|  CLI
-echo  Model  : %MODEL%
-echo  Vision : %MMPROJ%
-if defined DRAFT echo  Drafter: %DRAFT%
-echo  Budget : %BUDGET_TEXT%
-echo  System : %SYSPROMPT%
-echo ============================================================
+echo %~nx0 -^> "%OUTPUT%"
 echo.
 
-"%LLAMA_BIN%" ^
--m "%MODEL%" ^
---mmproj "%MMPROJ%" ^
-%DRAFT_ARGS% ^
---ctx-size %CTX% ^
--lv %VERBOSITY% ^
--b %BATCH% -ub %UBATCH% ^
---jinja ^
---cache-type-k %KVTYPE% --cache-type-v %KVTYPE% ^
---flash-attn on ^
-%KVFLAG% ^
--lm %LOADMODE% ^
---no-reasoning-preserve ^
---reasoning-budget %THINK_BUDGET% ^
---reasoning %REASONING% ^
---temp %TEMP% --top-p %TOP_P% --top-k %TOP_K% --min-p %MIN_P% ^
--sys "%SYSPROMPT%" ^
---no-warmup ^
---no-show-timings
+llama-cli.exe ^
+  -m "models\gemma-4-12b-it-uncensored-Q4_K_S.gguf" ^
+  --mmproj "models\mmproj-gemma-4-12B-it-bf16.gguf" ^
+  --model-draft "models\mtp-gemma-4-12b-it-uncensored.gguf" ^
+  --spec-type draft-mtp ^
+  --spec-draft-n-max 3 ^
+  --n-gpu-layers-draft 99 ^
+  --ctx-size %CTX% ^
+  -lv 3 ^
+  -b 4096 ^
+  -ub 512 ^
+  --jinja ^
+  --cache-type-k %KV% ^
+  --cache-type-v %KV% ^
+  --flash-attn on ^
+  --kv-offload ^
+  -lm none ^
+  --no-reasoning-preserve ^
+  --reasoning-budget 256 ^
+  --reasoning auto ^
+  --temp 1.0 ^
+  --top-p 0.95 ^
+  --top-k 64 ^
+  --min-p 0 ^
+  -sys "%SYSPROMPT%" ^
+  --no-warmup ^
+  --no-show-timings ^
+  --log-file "%OUTPUT%"
 
 echo.
-echo [cli] session ended.
-goto :END
-
-:NO_BIN
-echo ERROR: llama-cli.exe not found: %LLAMA_BIN%
-goto :FAIL
-
-:NO_MODEL
-echo ERROR: model not found: %MODEL%
-goto :FAIL
-
-:NO_MMPROJ
-echo ERROR: vision projector not found: %MMPROJ%
-goto :FAIL
-
-:NO_DRAFT
-echo ERROR: drafter not found: %DRAFT%
-goto :FAIL
-
-goto :FAIL
-
-:FAIL
-echo  Press any key to close ...
-pause >nul
-exit /b 1
+echo Done (exit code %errorlevel%): "%OUTPUT%"
 
 :END
 endlocal
-exit /b 0

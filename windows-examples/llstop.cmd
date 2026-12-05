@@ -1,69 +1,47 @@
-@echo off & setlocal enabledelayedexpansion
+@echo off
+setlocal DisableDelayedExpansion
 
 :INIT
-set "PORTS=9931"
-set "KILLED=0"
+cd /d "%~dp0"
+if not exist "output" md "output"
+
+set "PORT=%~1"
+if "%PORT%"=="" (
+    set "PORT=9931"
+)
+
+set "OUTPUT=%~2"
+if "%OUTPUT%"=="" set "OUTPUT=output\%~n0.txt"
 
 :MAIN
-echo ============================================================
-echo  Stop llama-server
-echo  Port: %PORTS%
-echo ============================================================
+echo %~nx0 -^> port 9931 -^> "%OUTPUT%"
 echo.
+set "KILLED=0"
 
-call :KILLNAME
-echo.
-call :PORTS
-
-echo.
-echo GPU memory now:
-where nvidia-smi >nul 2>&1 && nvidia-smi --query-gpu=memory.used,memory.free --format=csv,noheader
-
-echo.
-if "%KILLED%"=="0" (
-  echo Result: nothing was running.
-) else (
-  echo Result: %KILLED% process^(es^) stopped.
-)
-goto :END
-
-:KILLNAME
-set "ANY="
-for /f "tokens=2 delims=," %%A in ('tasklist /fi "imagename eq llama-server.exe" /fo csv /nh 2^>nul') do (
-  set "PID=%%~A"
-  if defined PID (
-    set "ANY=1"
-    echo  llama-server.exe PID !PID! stopping ...
-    taskkill /f /pid !PID! >nul 2>&1
+(
+  echo [Stop llama-server on port %PORT%]
+  for /f "tokens=2 delims=," %%A in ('tasklist /fi "imagename eq llama-server.exe" /fo csv /nh 2^>nul') do (
+    echo   PID %%~A stopping ...
+    taskkill /f /pid %%~A >nul 2>&1
     if errorlevel 1 (
-      echo    ERROR: access denied - is the server running as administrator?
-      echo    Then run this script as administrator as well.
+      echo     access denied - run this script as administrator
     ) else (
-      echo    stopped
+      echo     stopped
       set /a KILLED+=1
     )
-    set "PID="
   )
-)
-if not defined ANY echo  No llama-server.exe found
-exit /b 0
+  echo.
+  echo [Port check]
+  netstat -ano | findstr /c:":%PORT% " | findstr /c:"0.0.0.0:0"
+  echo.
+  echo [GPU memory now]
+  nvidia-smi --query-gpu=memory.used,memory.free --format=csv,noheader
+) > "%OUTPUT%" 2>&1
 
-:PORTS
-for %%P in (%PORTS%) do call :CHECKPORT %%P
-exit /b 0
+type "%OUTPUT%"
 
-:CHECKPORT
-set "OCC="
-for /f "tokens=1" %%X in ('netstat -ano ^| findstr /c:":%~1 " ^| findstr /c:"0.0.0.0:0"') do set "OCC=1"
-if defined OCC (
-  echo  Port %~1: still in use
-) else (
-  echo  Port %~1: free
-)
-exit /b 0
+echo.
+echo Done (exit code %errorlevel%): "%OUTPUT%"
 
 :END
-echo.
-if "%~1"=="" (echo  Press any key to close ...& pause >nul)
 endlocal
-exit /b 0
